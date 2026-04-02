@@ -1,0 +1,1388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Meow Survivors</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: #0a0a1a;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      font-family: 'Courier New', Courier, monospace;
+    }
+    #game-wrapper { display: flex; flex-direction: column; width: 800px; }
+
+    /* ── HUD bar ── */
+    #hud {
+      width: 800px;
+      background: rgba(10,10,24,0.97);
+      border: 2px solid #333;
+      border-bottom: none;
+      display: none; /* shown only during gameplay */
+    }
+    #hud-main {
+      height: 40px;
+      display: flex;
+      align-items: center;
+      padding: 0 10px;
+      gap: 10px;
+    }
+    #hud-chaos-section {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex: 1;
+      min-width: 0;
+    }
+    #hud-chaos-label {
+      font-size: 11px;
+      font-weight: bold;
+      color: rgba(255,255,255,0.7);
+      white-space: nowrap;
+      font-family: 'Courier New', Courier, monospace;
+    }
+    #hud-chaos-track {
+      flex: 1;
+      height: 16px;
+      background: rgba(255,255,255,0.1);
+      border: 1px solid rgba(255,255,255,0.2);
+      position: relative;
+      overflow: hidden;
+      min-width: 0;
+    }
+    #hud-chaos-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(to right, #44cc44, #ffaa00, #ff4444);
+      background-size: 200% 100%;
+      transition: width 0.15s linear;
+    }
+    #hud-chaos-overload {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: bold;
+      font-family: 'Courier New', Courier, monospace;
+      color: rgba(255,80,80,0.9);
+      letter-spacing: 0.04em;
+    }
+    @keyframes overload-pulse {
+      0%, 100% { box-shadow: inset 0 0 0 2px rgba(255,60,60,0.2); }
+      50%       { box-shadow: inset 0 0 0 2px rgba(255,60,60,0.9); }
+    }
+    #hud-chaos-track.overload { animation: overload-pulse 0.3s infinite; }
+    #hud-chaos-track.overload #hud-chaos-overload { display: flex; }
+
+    #hud-timer {
+      font-size: 20px;
+      font-weight: bold;
+      font-family: 'Courier New', Courier, monospace;
+      color: #ffffff;
+      text-align: center;
+      flex: 0 0 76px;
+    }
+    #hud-timer.urgent { color: #ff6666; }
+
+    #hud-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    #hud-lvl {
+      font-size: 11px;
+      font-weight: bold;
+      font-family: 'Courier New', Courier, monospace;
+      color: rgba(255,255,255,0.55);
+      white-space: nowrap;
+    }
+    #hud-mute {
+      width: 28px; height: 28px;
+      background: rgba(255,255,255,0.1);
+      border: 1px solid rgba(255,255,255,0.22);
+      border-radius: 6px;
+      font-size: 14px;
+      color: #fff;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+    }
+    #hud-mute:hover { background: rgba(255,255,255,0.18); }
+
+    /* ── Upgrade strip ── */
+    #hud-upgrades {
+      height: 30px;
+      display: flex;
+      align-items: center;
+      padding: 0 10px;
+      gap: 8px;
+      background: rgba(20,20,36,0.88);
+      border-top: 1px solid rgba(255,255,255,0.07);
+    }
+    .upg-passive {
+      font-size: 15px;
+      opacity: 0.45;
+      line-height: 1;
+    }
+    .upg-passive-sep {
+      width: 1px; height: 16px;
+      background: rgba(255,255,255,0.12);
+    }
+    .upg-btn {
+      font-size: 12px;
+      font-family: 'Courier New', Courier, monospace;
+      padding: 0 8px;
+      border-radius: 5px;
+      border: 1px solid rgba(255,255,255,0.15);
+      background: rgba(255,255,255,0.06);
+      color: rgba(255,255,255,0.4);
+      cursor: pointer;
+      height: 22px;
+      white-space: nowrap;
+    }
+    .upg-btn:not(:disabled):hover { filter: brightness(1.2); }
+    .upg-btn:disabled { cursor: default; }
+    .upg-btn.ready-green {
+      border-color: rgba(80,210,80,0.7);
+      background: rgba(80,210,80,0.18);
+      color: #ffffff;
+    }
+    .upg-btn.ready-yellow {
+      border-color: rgba(255,190,50,0.7);
+      background: rgba(255,190,50,0.18);
+      color: #ffffff;
+    }
+    @keyframes btn-pulse-green  { 50% { box-shadow: 0 0 6px rgba(80,210,80,0.7);  } }
+    @keyframes btn-pulse-yellow { 50% { box-shadow: 0 0 6px rgba(255,190,50,0.7); } }
+    .upg-btn.ready-green  { animation: btn-pulse-green  1.2s infinite; }
+    .upg-btn.ready-yellow { animation: btn-pulse-yellow 1.2s infinite; }
+
+    canvas {
+      display: block;
+      border: 2px solid #333;
+      border-top: 1px solid rgba(255,255,255,0.07);
+      image-rendering: -webkit-optimize-contrast;
+    }
+  </style>
+</head>
+<body>
+<div id="game-wrapper">
+  <div id="hud">
+    <div id="hud-main">
+      <div id="hud-chaos-section">
+        <span id="hud-chaos-label">🐾 CHAOS</span>
+        <div id="hud-chaos-track">
+          <div id="hud-chaos-fill"></div>
+          <div id="hud-chaos-overload"></div>
+        </div>
+      </div>
+      <div id="hud-timer">01:00</div>
+      <div id="hud-right">
+        <span id="hud-lvl">LVL 1/5</span>
+        <button id="hud-mute">🔊</button>
+      </div>
+    </div>
+    <div id="hud-upgrades"></div>
+  </div>
+  <canvas id="gameCanvas"></canvas>
+</div>
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx    = canvas.getContext('2d');
+
+// ─── HiDPI / Retina scaling ───────────────────────────────────────────────────
+const DPR = window.devicePixelRatio || 1;
+const LOGICAL_W = 800;
+const LOGICAL_H = 600;
+
+canvas.width  = LOGICAL_W * DPR;
+canvas.height = LOGICAL_H * DPR;
+canvas.style.width  = LOGICAL_W + 'px';
+canvas.style.height = LOGICAL_H + 'px';
+
+ctx.scale(DPR, DPR);
+
+// ─── Background image ─────────────────────────────────────────────────────────
+const bgImage   = new Image();
+bgImage.src     = 'room.png';
+const coverImage = new Image();
+coverImage.src  = 'cover.png';
+
+// ─── Music ────────────────────────────────────────────────────────────────────
+const bgMusic = new Audio('music.mp3');
+bgMusic.loop   = true;
+bgMusic.volume = 0.5;
+
+const meowSfx = new Audio('meow.mp3');
+meowSfx.volume = 0.8;
+const glassSfx = new Audio('glass.mp3');
+glassSfx.volume = 0.8;
+let knockCount = 0;
+
+// Browsers block autoplay until the first user interaction.
+// We start music on the first click anywhere on the canvas.
+let musicStarted = false;
+function ensureMusicPlaying() {
+  if (!musicStarted) {
+    bgMusic.play().catch(() => {});
+    musicStarted = true;
+  }
+}
+canvas.addEventListener('click', ensureMusicPlaying, { once: false });
+// Also try immediately (works if the page was already interacted with)
+bgMusic.play().then(() => { musicStarted = true; }).catch(() => {});
+
+let muted = false;
+function activateCatnip() {
+  if (!upg.catnip || upg.catnipCooldown > 0 || state !== 'playing') return;
+  let nearest = null, bestDist = Infinity;
+  for (const c of cats) {
+    if (c.frozen) continue;
+    const dx = c.x - player.x, dy = c.y - player.y;
+    const d = dx * dx + dy * dy;
+    if (d < bestDist) { bestDist = d; nearest = c; }
+  }
+  if (!nearest) return;
+  nearest.frozen      = true;
+  nearest.frozenTimer = 20;
+  nearest.tx          = nearest.x;
+  nearest.ty          = nearest.y;
+  nearest.paused      = false;
+  nearest.pauseTimer  = 0;
+  upg.catnipCooldown  = 15;
+}
+function toggleMute() {
+  muted = !muted;
+  bgMusic.muted = muted;
+  meowSfx.muted = muted;
+  glassSfx.muted = muted;
+}
+
+// ─── Sprites ──────────────────────────────────────────────────────────────────
+const SPRITE_SIZE   = 48;  // collision box size (both entities)
+const HUMAN_RENDER  = 192; // 4× visual size
+const CAT_RENDER    = 144; // 3× visual size
+
+function loadImg(src) { const i = new Image(); i.src = src; return i; }
+
+const sprites = {
+  humanIdle: loadImg('human_idle.png'),
+  humanStep: loadImg('human_step.png'),
+  catIdle:   loadImg('cat_idle.png'),
+  catStep:   loadImg('cat_step.png'),
+  book:        loadImg('book.png'),
+  remote:      loadImg('remote.png'),
+  vase:        loadImg('vase.png'),
+  headphone:   loadImg('headphone.png'),
+  glassIntact: loadImg('glass_intact.png'),
+  glassBroken: loadImg('glass_broken.png'),
+};
+
+// Animation state (player only; cats carry their own anim fields)
+const anim = {
+  playerMoving: false,
+  playerFrame:  0,
+  playerTimer:  0,
+};
+
+// ─── Speech bubbles ───────────────────────────────────────────────────────────
+const bubbles = {
+  cat:    { text: 'meow!', visible: false, ttl: 0, src: null }, // src = cat object that triggered it
+  player: { text: 'zzz',   visible: false, ttl: 0, nextIn: 4 + Math.random() * 2 },
+};
+
+const W        = LOGICAL_W;
+const H        = LOGICAL_H;
+const HUD_H    = 0;
+const PLAY_TOP = HUD_H;
+const PLAY_H   = H - HUD_H;
+
+const PLAYER_SPEED   = 200;  // px/s base
+const CAT_SPEED      = 120;  // px/s
+const LEVEL_DURATION = 60;   // seconds per level
+const TOTAL_LEVELS   = 5;
+const MAX_CHAOS_SEC  = 3;    // seconds at 100% before game over
+
+// ─── State machine ────────────────────────────────────────────────────────────
+// 'menu'|'instructions'|'settings'|'playing'|'levelup'|'gameover'|'win'
+let state = 'menu';
+let levelTimer        = LEVEL_DURATION;
+let currentLevel      = 1;
+let chaosFullTime     = 0;
+let chaosTimePressure = 0;  // passive 0–0.30 component of chaos
+let levelupAge    = 0;   // for fade-in on levelup screen
+let pendingUpgrades = []; // 3 upgrade defs chosen at level end
+
+// ─── Upgrade system ──────────────────────────────────────────────────────────
+const upg = {
+  speedBonus:     0,     // total speed multiplier bonus (Fuzzy Socks)
+  carryLimit:     1,     // max items carried
+  catnip:         false, // Catnip Trap unlocked
+  catnipCooldown: 0,
+  coffee:         false, // Coffee Boost unlocked
+  coffeeCooldown: 0,
+  coffeeTimer:    0,     // remaining boost seconds
+  owned:          [],    // emoji icons for HUD
+};
+
+const UPGRADE_POOL = [
+  { id:'socks',  icon:'🧦', name:'Fuzzy Socks',      desc:'Slide faster across the floor', detail:'Player speed +40%',
+    apply() { upg.speedBonus += 0.4; upg.owned.push('🧦'); } },
+  { id:'basket', icon:'🧺', name:'Laundry Basket',   desc:'Carry 2 items at once',         detail:'Carry limit → 2',
+    apply() { upg.carryLimit = 2; if (!upg.owned.includes('🧺')) upg.owned.push('🧺'); } },
+  { id:'catnip', icon:'🌿', name:'Catnip Trap',      desc:'Freeze a cat for 20 seconds',   detail:'Space to drop · 15s cooldown',
+    apply() { upg.catnip = true; if (!upg.owned.includes('🌿')) upg.owned.push('🌿'); } },
+  { id:'coffee', icon:'☕', name:'Coffee Boost',      desc:'Double speed for 10 seconds',   detail:'F to activate · 30s cooldown',
+    apply() { upg.coffee = true; if (!upg.owned.includes('☕')) upg.owned.push('☕'); } },
+];
+
+function pickUpgrades() {
+  return [...UPGRADE_POOL].sort(() => Math.random() - 0.5).slice(0, 3);
+}
+
+function effectiveSpeed() {
+  let s = PLAYER_SPEED * (1 + upg.speedBonus);
+  if (upg.coffeeTimer > 0) s *= 2;
+  return s;
+}
+
+// ─── Multi-cat system ─────────────────────────────────────────────────────────
+let cats = [];
+
+function makeCat() {
+  const x = 50 + Math.random() * (W - 100);
+  const y = PLAY_TOP + 50 + Math.random() * (PLAY_H - 100);
+  return { x, y, w: SPRITE_SIZE, h: SPRITE_SIZE,
+           tx: x, ty: y, paused: false, pauseTimer: 0,
+           frozen: false, frozenTimer: 0,
+           animFrame: 0, animTimer: 0 };
+}
+
+function newTargetFor(c) {
+  c.tx = Math.random() * (W - c.w);
+  c.ty = PLAY_TOP + Math.random() * (PLAY_H - c.h);
+}
+
+// ─── Menu animations ──────────────────────────────────────────────────────────
+// Dust particles
+const PARTICLE_COUNT = 18;
+const particles = Array.from({ length: PARTICLE_COUNT }, () => makeParticle(true));
+
+function makeParticle(randomY = false) {
+  return {
+    x:    Math.random() * 800,
+    y:    randomY ? Math.random() * 600 : 610,
+    r:    2 + Math.random() * 3,
+    vx:   (Math.random() - 0.5) * 18,
+    vy:   -(8 + Math.random() * 22),
+    alpha: 0.08 + Math.random() * 0.22,
+  };
+}
+
+function updateParticles(dt) {
+  for (const p of particles) {
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    if (p.y < -10) Object.assign(p, makeParticle(false));
+  }
+}
+
+// Menu item fade-in (seconds elapsed since menu became active)
+let menuAge = 0;  // reset each time we enter menu state
+const FADE_DELAYS  = [0.3, 0.6, 0.9]; // per item
+const FADE_DUR     = 0.35;             // duration of each fade
+
+// ─── Surfaces ─────────────────────────────────────────────────────────────────
+// Coordinates are canvas-absolute (matching room.png layout).
+// knockDx/knockDy: offset applied to surface centre when item is knocked off.
+// zoneColor: semi-transparent overlay shown so you can verify placement.
+const SURFACES = [
+  {
+    id: 'bookshelf',
+    x: 40,  y: 50, w: 130, h: 160,
+    label: 'BOOKSHELF', zoneColor: 'rgba(245,166,35,0.30)',  borderColor: '#f5a623',
+    knockDx: 150, knockDy: 60,
+  },
+  {
+    id: 'dining_table',
+    x: 320, y: 30, w: 160, h: 130,
+    label: 'DINING TABLE', zoneColor: 'rgba(60,200,100,0.30)', borderColor: '#3cc864',
+    knockDx: 0, knockDy: 160,
+  },
+  {
+    id: 'coffee_table',
+    x: 300, y: 245, w: 200, h: 200,
+    label: 'COFFEE TABLE', zoneColor: 'rgba(80,180,240,0.30)', borderColor: '#50b4f0',
+    knockDx: 200, knockDy: 0,
+  },
+  {
+    id: 'tv_stand',
+    x: 680, y: 180, w: 80,  h: 280,
+    label: 'TV STAND', zoneColor: 'rgba(180,80,240,0.30)',  borderColor: '#b450f0',
+    knockDx: -120, knockDy: 0,
+  },
+  {
+    id: 'sofa',
+    x: 20,  y: 230, w: 200, h: 260,
+    label: 'SOFA', zoneColor: 'rgba(240,80,140,0.30)',  borderColor: '#f0508c',
+    knockDx: 110, knockDy: 270,
+  },
+];
+
+// ─── Items ────────────────────────────────────────────────────────────────────
+// state: 'on_surface' | 'on_floor' | 'carried'
+let items = [];
+
+function makeItems() {
+  items = [
+    { w: 72, h: 72, color: '#8b6553', label: 'BOOK',      surfIdx: 0, sprite: 'book' },
+    { w: 46, h: 64, color: '#c8a86a', label: 'VASE',      surfIdx: 1, sprite: 'vase' },
+    { w: 54, h: 48, color: '#7ec8e3', label: 'GLASS',     surfIdx: 2, sprite: 'glassIntact', spriteFloor: 'glassBroken', offsetX: 40 },
+    { w: 88, h: 96, color: '#888888', label: 'HEADPHONES', surfIdx: 3, sprite: 'headphone', offsetY: -90 },
+    { w: 46, h: 48, color: '#888888', label: 'REMOTE2',   surfIdx: 4, sprite: 'remote' },
+  ];
+  items.forEach(resetItem);
+}
+
+function resetItem(it) {
+  const s  = SURFACES[it.surfIdx];
+  it.x     = s.x + (s.w - it.w) / 2 + (it.offsetX || 0);
+  it.y     = s.y + (s.h - it.h) / 2 + (it.offsetY || 0);
+  it.state            = 'on_surface';
+  it.recentlyReturned = false;
+  it.returnedTimer    = 0;
+}
+
+// Clamp knocked item so it lands on walkable floor (below HUD, inside canvas)
+function clampFloorItem(it) {
+  it.x = clamp(it.x, 0, W - it.w);
+  it.y = clamp(it.y, PLAY_TOP + 4, H - it.h - 4);
+}
+
+// ─── Player ───────────────────────────────────────────────────────────────────
+const player = { x: 0, y: 0, w: SPRITE_SIZE, h: SPRITE_SIZE, carrying: [] }; // carrying: array of item indices
+
+// ─── Input ────────────────────────────────────────────────────────────────────
+const keys = {};
+window.addEventListener('keydown', e => {
+  keys[e.key.toLowerCase()] = true;
+  if (e.key.toLowerCase() === 'r' && (state === 'gameover' || state === 'win')) startGame();
+  if (e.key === 'Escape' && (state === 'instructions' || state === 'settings')) { state = 'menu'; menuAge = 0; }
+  // Coffee boost
+  if (e.key.toLowerCase() === 'f' && state === 'playing' && upg.coffee && upg.coffeeCooldown <= 0) {
+    upg.coffeeTimer    = 10;
+    upg.coffeeCooldown = 30;
+  }
+});
+window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+
+// ─── Mouse (buttons) ─────────────────────────────────────────────────────────
+let buttons = []; // [{x,y,w,h,action}]
+
+canvas.addEventListener('click', e => {
+  const r  = canvas.getBoundingClientRect();
+  const mx = e.clientX - r.left;
+  const my = e.clientY - r.top;
+  for (const b of buttons) {
+    if (mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h) {
+      b.action();
+      return;
+    }
+  }
+});
+
+let mouseX = -1, mouseY = -1;
+canvas.addEventListener('mousemove', e => {
+  const r = canvas.getBoundingClientRect();
+  mouseX = e.clientX - r.left;
+  mouseY = e.clientY - r.top;
+  canvas.style.cursor = buttons.some(b => mouseX >= b.x && mouseX <= b.x + b.w && mouseY >= b.y && mouseY <= b.y + b.h)
+    ? 'pointer' : 'default';
+});
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+function overlap(ax, ay, aw, ah, bx, by, bw, bh) {
+  return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+}
+function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+function chaosRatio() {
+  const itemChaos = (items.filter(it => it.state === 'on_floor').length / items.length) * 0.7;
+  return Math.min(1, itemChaos + chaosTimePressure);
+}
+
+// ─── Start / reset ────────────────────────────────────────────────────────────
+function resetUpgrades() {
+  upg.speedBonus     = 0;
+  upg.carryLimit     = 1;
+  upg.catnip         = false;
+  upg.catnipCooldown = 0;
+  upg.coffee         = false;
+  upg.coffeeCooldown = 0;
+  upg.coffeeTimer    = 0;
+  upg.owned          = [];
+}
+
+function startLevel(level) {
+  // Spawn cats equal to level number
+  cats = [];
+  for (let i = 0; i < level; i++) cats.push(makeCat());
+
+  levelTimer        = LEVEL_DURATION;
+  chaosFullTime     = 0;
+  chaosTimePressure = 0;
+  knockCount        = 0;
+
+  player.x        = W / 2 - player.w / 2;
+  player.y        = PLAY_TOP + PLAY_H / 2 - player.h / 2;
+  player.carrying = [];
+
+  makeItems();
+
+  bubbles.cat.visible    = false;
+  bubbles.player.visible = false;
+  bubbles.player.nextIn  = 4 + Math.random() * 2;
+}
+
+function startGame() {
+  state        = 'playing';
+  currentLevel = 1;
+  resetUpgrades();
+
+  bgMusic.currentTime = 0;
+  bgMusic.play().catch(() => {});
+
+  startLevel(1);
+}
+
+// ─── Update ──────────────────────────────────────────────────────────────────
+function updateCat(c, dt) {
+  // Frozen (catnip) — lock position every frame, block all movement and knocks
+  if (c.frozen) {
+    c.frozenTimer -= dt;
+    c.tx = c.x;        // keep target locked to current pos so no drift on unfreeze
+    c.ty = c.y;
+    c.animFrame = 0;
+    if (c.frozenTimer <= 0) {
+      c.frozen = false;
+      c.frozenTimer = 0;
+      newTargetFor(c);  // pick a new target only once freeze ends
+    }
+    return;             // no movement, no knocks
+  }
+  // Post-knock pause
+  if (c.paused) {
+    c.pauseTimer -= dt;
+    if (c.pauseTimer <= 0) { c.paused = false; newTargetFor(c); }
+    c.animFrame = 0;
+    return;
+  }
+  // Movement
+  const cdx  = c.tx - c.x;
+  const cdy  = c.ty - c.y;
+  const dist = Math.sqrt(cdx * cdx + cdy * cdy);
+  if (dist < 4) { c.x = c.tx; c.y = c.ty; newTargetFor(c); }
+  else {
+    c.x += (cdx / dist) * CAT_SPEED * dt;
+    c.y += (cdy / dist) * CAT_SPEED * dt;
+  }
+  c.x = clamp(c.x, 0, W - c.w);
+  c.y = clamp(c.y, PLAY_TOP, PLAY_TOP + PLAY_H - c.h);
+  // Anim
+  c.animTimer += dt * 1000;
+  if (c.animTimer >= 200) { c.animFrame ^= 1; c.animTimer = 0; }
+  // Knock items
+  for (const it of items) {
+    if (it.state !== 'on_surface' || it.recentlyReturned) continue;
+    const s = SURFACES[it.surfIdx];
+    if (overlap(c.x, c.y, c.w, c.h, s.x, s.y, s.w, s.h)) {
+      const jitter = (Math.random() - 0.5) * 24;
+      it.x = s.x + (s.w - it.w) / 2 + (it.offsetX || 0) + s.knockDx + jitter;
+      it.y = s.y + (s.h - it.h) / 2 + (it.offsetY || 0) + s.knockDy + jitter;
+      clampFloorItem(it);
+      it.state        = 'on_floor';
+      c.paused        = true;
+      c.pauseTimer    = 0.5;
+      bubbles.cat.visible = true;
+      bubbles.cat.ttl     = 1.5;
+      bubbles.cat.src     = c;
+      items.forEach(other => { if (other !== it) other.recentlyReturned = false; });
+      if (it.label === 'GLASS') { glassSfx.currentTime = 0; glassSfx.play().catch(() => {}); }
+      knockCount++;
+      if (knockCount % 3 === 0) { meowSfx.currentTime = 0; meowSfx.play().catch(() => {}); }
+      break;
+    }
+  }
+}
+
+function update(dt) {
+  // Level timer
+  levelTimer -= dt;
+  if (levelTimer <= 0) {
+    levelTimer = 0;
+    if (currentLevel >= TOTAL_LEVELS) {
+      state = 'win'; bgMusic.pause(); return;
+    }
+    // Level complete — show upgrade screen
+    state        = 'levelup';
+    levelupAge   = 0;
+    pendingUpgrades = pickUpgrades();
+    return;
+  }
+
+  // Player movement
+  let dx = 0, dy = 0;
+  if (keys['w'] || keys['arrowup'])    dy = -1;
+  if (keys['s'] || keys['arrowdown'])  dy =  1;
+  if (keys['a'] || keys['arrowleft'])  dx = -1;
+  if (keys['d'] || keys['arrowright']) dx =  1;
+  if (dx !== 0 && dy !== 0) { dx *= 0.7071; dy *= 0.7071; }
+  player.x = clamp(player.x + dx * effectiveSpeed() * dt, 0, W - player.w);
+  player.y = clamp(player.y + dy * effectiveSpeed() * dt, PLAY_TOP, PLAY_TOP + PLAY_H - player.h);
+
+  // Player animation
+  anim.playerMoving = (dx !== 0 || dy !== 0);
+  if (anim.playerMoving) {
+    anim.playerTimer += dt * 1000;
+    if (anim.playerTimer >= 200) { anim.playerFrame ^= 1; anim.playerTimer = 0; }
+  } else {
+    anim.playerFrame = 0; anim.playerTimer = 0;
+  }
+
+  // Passive chaos time pressure (0.3% per second, caps at 0.30)
+  chaosTimePressure = Math.min(0.30, chaosTimePressure + 0.003 * dt);
+
+  // Expire recentlyReturned flags after 10 seconds
+  for (const it of items) {
+    if (it.recentlyReturned) {
+      it.returnedTimer -= dt;
+      if (it.returnedTimer <= 0) {
+        it.recentlyReturned = false;
+        it.returnedTimer    = 0;
+      }
+    }
+  }
+
+  // Upgrade cooldowns
+  if (upg.catnipCooldown > 0) upg.catnipCooldown -= dt;
+  if (upg.coffeeTimer    > 0) upg.coffeeTimer    -= dt;
+  if (upg.coffeeCooldown > 0) upg.coffeeCooldown -= dt;
+
+  // All cats
+  cats.forEach(c => updateCat(c, dt));
+
+  // Player picks up item (up to carryLimit)
+  if (player.carrying.length < upg.carryLimit) {
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      if (it.state === 'on_floor' &&
+          !player.carrying.includes(i) &&
+          overlap(player.x, player.y, player.w, player.h, it.x, it.y, it.w, it.h)) {
+        player.carrying.push(i);
+        it.state = 'carried';
+        if (player.carrying.length >= upg.carryLimit) break;
+      }
+    }
+  }
+
+  // Player returns carried items — check each carried item against its surface
+  const stillCarrying = [];
+  for (const idx of player.carrying) {
+    const it = items[idx];
+    const s  = SURFACES[it.surfIdx];
+    if (overlap(player.x, player.y, player.w, player.h, s.x, s.y, s.w, s.h)) {
+      resetItem(it);
+      it.recentlyReturned = true;
+      it.returnedTimer    = 10;
+      chaosTimePressure   = Math.max(0, chaosTimePressure - 0.02);
+    } else {
+      stillCarrying.push(idx);
+    }
+  }
+  player.carrying = stillCarrying;
+
+  // Float carried items above player head (spread horizontally if 2)
+  player.carrying.forEach((idx, slot) => {
+    const it   = items[idx];
+    const total = player.carrying.length;
+    const offsetX = total === 1 ? 0 : (slot === 0 ? -it.w * 0.6 : it.w * 0.6);
+    it.x = player.x + (player.w - it.w) / 2 + offsetX;
+    it.y = player.y - it.h - 4;
+  });
+
+  // Speech bubbles
+  if (bubbles.cat.visible) {
+    bubbles.cat.ttl -= dt;
+    if (bubbles.cat.ttl <= 0) { bubbles.cat.visible = false; bubbles.cat.src = null; }
+  }
+  if (bubbles.player.visible) {
+    bubbles.player.ttl -= dt;
+    if (bubbles.player.ttl <= 0) { bubbles.player.visible = false; bubbles.player.nextIn = 4 + Math.random() * 2; }
+  } else if (!anim.playerMoving) {
+    bubbles.player.nextIn -= dt;
+    if (bubbles.player.nextIn <= 0) { bubbles.player.visible = true; bubbles.player.ttl = 2; }
+  } else {
+    bubbles.player.nextIn = 4 + Math.random() * 2;
+  }
+
+  // Chaos / game over
+  if (chaosRatio() >= 1) {
+    chaosFullTime += dt;
+    if (chaosFullTime >= MAX_CHAOS_SEC) { state = 'gameover'; bgMusic.pause(); }
+  } else {
+    chaosFullTime = 0;
+  }
+}
+
+// ─── Draw (router) ────────────────────────────────────────────────────────────
+function draw(ts) {
+  buttons = []; // rebuilt each frame by sub-draw functions
+
+  // Menu states use cover.png — handled inside drawMenu()
+  if (state === 'menu') { updateHUD(); drawMenu(); return; }
+  if (state === 'instructions') { updateHUD(); drawMenu(); drawInstructions(); return; }
+  if (state === 'settings')     { updateHUD(); drawMenu(); drawSettings();     return; }
+
+  // Gameplay: draw room background
+  if (bgImage.complete && bgImage.naturalWidth > 0) {
+    ctx.drawImage(bgImage, 0, 0, W, H);
+  } else {
+    ctx.fillStyle = '#1a1a2e';
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  drawRoom();
+  drawEntities();
+  updateHUD();
+  if (state === 'levelup')  { drawLevelUp(); return; }
+  if (state === 'gameover') drawEndScreen('Cat wins. As always.', 'Press R to try again', 'rgba(60,0,0,0.92)');
+  if (state === 'win')      drawEndScreen('You survived the night.', '5 minutes of chaos. Impressive.\nPress R to play again', 'rgba(0,40,0,0.92)');
+}
+
+// ─── Room ─────────────────────────────────────────────────────────────────────
+function drawRoom() {
+  // Zone overlays hidden — collision rects are still used in update()
+}
+
+// ─── Entities ─────────────────────────────────────────────────────────────────
+function drawEntities() {
+
+  // Floor & surface items (not carried)
+  items.forEach(it => { if (it.state !== 'carried') drawItem(it); });
+
+  // Player sprite — centered on collision box
+  const playerSpr = anim.playerFrame === 1 ? sprites.humanStep : sprites.humanIdle;
+  const pOff = (HUMAN_RENDER - SPRITE_SIZE) / 2;
+  drawSprite(playerSpr, player.x - pOff, player.y - pOff, HUMAN_RENDER, HUMAN_RENDER);
+
+  // Carried items (floats above player)
+  player.carrying.forEach(idx => drawItem(items[idx]));
+
+  // All cats
+  const cOff = (CAT_RENDER - SPRITE_SIZE) / 2;
+  for (const c of cats) {
+    // Frozen tint overlay
+    if (c.frozen) {
+      ctx.globalAlpha = 0.35;
+      ctx.fillStyle   = '#88ccff';
+      ctx.fillRect(c.x - cOff, c.y - cOff, CAT_RENDER, CAT_RENDER);
+      ctx.globalAlpha = 1;
+    }
+    const catSpr = c.animFrame === 1 ? sprites.catStep : sprites.catIdle;
+    drawSprite(catSpr, c.x - cOff, c.y - cOff, CAT_RENDER, CAT_RENDER);
+  }
+
+  // Speech bubbles (drawn last so they're on top)
+  if (bubbles.cat.visible && bubbles.cat.src) {
+    const c  = bubbles.cat.src;
+    const cx = c.x + SPRITE_SIZE / 2;
+    const cy = c.y - cOff;
+    drawBubble(bubbles.cat.text, cx, cy - 8);
+  }
+  // zzz bubble above every frozen cat (always visible while frozen)
+  for (const c of cats) {
+    if (c.frozen) {
+      const cx = c.x + SPRITE_SIZE / 2;
+      const cy = c.y - cOff;
+      drawBubble('zzz', cx, cy - 8);
+    }
+  }
+  if (bubbles.player.visible) {
+    const px = player.x + SPRITE_SIZE / 2;
+    const py = player.y - pOff;
+    drawBubble(bubbles.player.text, px, py - 8);
+  }
+}
+
+function drawBubble(text, tipX, tipY) {
+  const pad = 8, tailH = 8, r = 8;
+  ctx.font = 'bold 13px Courier New';
+  const tw  = ctx.measureText(text).width;
+  const bw  = tw + pad * 2;
+  const bh  = 26;
+  const bx  = tipX - bw / 2;
+  const by  = tipY - bh - tailH;
+
+  // Shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.15)';
+  bubbleRRect(bx + 2, by + 2, bw, bh, r);
+  ctx.fill();
+
+  // Body
+  ctx.fillStyle = '#ffffff';
+  bubbleRRect(bx, by, bw, bh, r);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,0.18)';
+  ctx.lineWidth = 1;
+  bubbleRRect(bx, by, bw, bh, r);
+  ctx.stroke();
+
+  // Tail (downward triangle pointing to speaker)
+  ctx.beginPath();
+  ctx.moveTo(tipX - 5, by + bh);
+  ctx.lineTo(tipX + 5, by + bh);
+  ctx.lineTo(tipX,     tipY);
+  ctx.closePath();
+  ctx.fillStyle = '#ffffff';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,0.18)';
+  ctx.lineWidth = 1;
+  // Only stroke the two outer edges of the tail, not the top
+  ctx.beginPath();
+  ctx.moveTo(tipX - 5, by + bh);
+  ctx.lineTo(tipX,     tipY);
+  ctx.lineTo(tipX + 5, by + bh);
+  ctx.stroke();
+
+  // Text
+  ctx.fillStyle   = '#3a2a1a';
+  ctx.font        = 'bold 13px Courier New';
+  ctx.textAlign   = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, tipX, by + bh / 2);
+  ctx.textBaseline = 'alphabetic';
+}
+
+function drawSprite(img, x, y, w, h) {
+  if (img.complete && img.naturalWidth > 0) {
+    ctx.drawImage(img, x, y, w, h);
+  } else {
+    // Fallback rectangle while image loads
+    ctx.fillStyle = img === sprites.humanIdle || img === sprites.humanStep ? '#0f9b8e' : '#f5a623';
+    ctx.fillRect(x, y, w, h);
+  }
+}
+
+function drawItem(it) {
+  if (it.state === 'on_floor') {
+    ctx.shadowColor = '#ffdd99';
+    ctx.shadowBlur  = 10;
+  }
+  const spriteKey = (it.state !== 'on_surface' && it.spriteFloor) ? it.spriteFloor : it.sprite;
+  const img = spriteKey ? sprites[spriteKey] : null;
+  if (img && img.complete && img.naturalWidth > 0) {
+    ctx.drawImage(img, it.x, it.y, it.w, it.h);
+  } else {
+    ctx.fillStyle = it.color;
+    ctx.fillRect(it.x, it.y, it.w, it.h);
+  }
+  ctx.shadowBlur = 0;
+  if (it.state !== 'on_surface' && (!img || !img.complete)) {
+    ctx.strokeStyle = '#ffdd99';
+    ctx.lineWidth   = 1.5;
+    ctx.strokeRect(it.x, it.y, it.w, it.h);
+  }
+}
+
+// ─── HUD (DOM-based, lives above the canvas) ──────────────────────────────────
+const hudEl        = document.getElementById('hud');
+const hudTimer     = document.getElementById('hud-timer');
+const hudLvl       = document.getElementById('hud-lvl');
+const hudMuteBtn   = document.getElementById('hud-mute');
+const hudChaosTrack = document.getElementById('hud-chaos-track');
+const hudChaosFill = document.getElementById('hud-chaos-fill');
+const hudChaosOvld = document.getElementById('hud-chaos-overload');
+const hudUpgrades  = document.getElementById('hud-upgrades');
+
+hudMuteBtn.addEventListener('click', () => {
+  toggleMute();
+  hudMuteBtn.textContent = muted ? '🔇' : '🔊';
+});
+
+function updateHUD() {
+  const playing = (state === 'playing' || state === 'levelup');
+  hudEl.style.display = playing ? 'block' : 'none';
+  if (!playing) return;
+
+  // Timer
+  const tm = Math.floor(levelTimer / 60);
+  const ts = Math.floor(levelTimer % 60);
+  hudTimer.textContent = `${String(tm).padStart(2,'0')}:${String(ts).padStart(2,'0')}`;
+  hudTimer.classList.toggle('urgent', levelTimer < 15);
+
+  // Level
+  hudLvl.textContent = `LVL ${currentLevel}/${TOTAL_LEVELS}`;
+
+  // Mute icon (keep in sync if changed via keyboard shortcut in future)
+  hudMuteBtn.textContent = muted ? '🔇' : '🔊';
+
+  // Chaos bar
+  const cr = chaosRatio();
+  hudChaosFill.style.width = `${Math.min(cr, 1) * 100}%`;
+  const overload = cr >= 1;
+  hudChaosTrack.classList.toggle('overload', overload);
+  if (overload && chaosFullTime > 0) {
+    const rem = (MAX_CHAOS_SEC - chaosFullTime).toFixed(1);
+    hudChaosOvld.textContent = `OVERLOAD ${rem}s`;
+  }
+
+  // Upgrade strip — rebuild only when owned set changes
+  const passiveIcons = upg.owned.filter(ic => ic !== '🌿' && ic !== '☕');
+  const hasActions   = upg.catnip || upg.coffee;
+  const hasAny       = passiveIcons.length > 0 || hasActions;
+  hudUpgrades.style.display = hasAny ? 'flex' : 'none';
+
+  // Passive icons
+  const existingPassives = hudUpgrades.querySelectorAll('.upg-passive, .upg-passive-sep');
+  const existingBtns     = hudUpgrades.querySelectorAll('.upg-btn');
+  const wantPassiveCount = passiveIcons.length;
+  const currentPassiveCount = hudUpgrades.querySelectorAll('.upg-passive').length;
+
+  // Rebuild passives if count changed
+  if (currentPassiveCount !== wantPassiveCount) {
+    existingPassives.forEach(el => el.remove());
+    for (const icon of passiveIcons) {
+      const span = document.createElement('span');
+      span.className   = 'upg-passive';
+      span.textContent = icon;
+      hudUpgrades.appendChild(span);
+    }
+    if (wantPassiveCount > 0 && hasActions) {
+      const sep = document.createElement('div');
+      sep.className = 'upg-passive-sep';
+      hudUpgrades.appendChild(sep);
+    }
+  }
+
+  // Catnip button
+  let catnipBtn = hudUpgrades.querySelector('[data-upg="catnip"]');
+  if (upg.catnip) {
+    if (!catnipBtn) {
+      catnipBtn = document.createElement('button');
+      catnipBtn.className    = 'upg-btn';
+      catnipBtn.dataset.upg  = 'catnip';
+      catnipBtn.addEventListener('click', activateCatnip);
+      hudUpgrades.appendChild(catnipBtn);
+    }
+    const ready = upg.catnipCooldown <= 0;
+    catnipBtn.textContent = ready ? '🌿 Use' : `🌿 ${Math.ceil(upg.catnipCooldown)}s`;
+    catnipBtn.disabled    = !ready;
+    catnipBtn.className   = 'upg-btn' + (ready ? ' ready-green' : '');
+  } else if (catnipBtn) {
+    catnipBtn.remove();
+  }
+
+  // Coffee button
+  let coffeeBtn = hudUpgrades.querySelector('[data-upg="coffee"]');
+  if (upg.coffee) {
+    if (!coffeeBtn) {
+      coffeeBtn = document.createElement('button');
+      coffeeBtn.className   = 'upg-btn';
+      coffeeBtn.dataset.upg = 'coffee';
+      coffeeBtn.addEventListener('click', () => {
+        if (upg.coffee && upg.coffeeCooldown <= 0 && state === 'playing') {
+          upg.coffeeTimer    = 10;
+          upg.coffeeCooldown = 30;
+        }
+      });
+      hudUpgrades.appendChild(coffeeBtn);
+    }
+    const ready  = upg.coffeeCooldown <= 0;
+    const active = upg.coffeeTimer > 0;
+    coffeeBtn.textContent = active ? '☕ ON!' : ready ? '☕ F' : `☕ ${Math.ceil(upg.coffeeCooldown)}s`;
+    coffeeBtn.disabled    = !ready && !active;
+    coffeeBtn.className   = 'upg-btn' + ((ready || active) ? ' ready-yellow' : '');
+  } else if (coffeeBtn) {
+    coffeeBtn.remove();
+  }
+}
+
+// ─── Menu screen ─────────────────────────────────────────────────────────────
+function drawMenu() {
+  // Cover image as full background
+  if (coverImage.complete && coverImage.naturalWidth > 0) {
+    ctx.drawImage(coverImage, 0, 0, W, H);
+  } else {
+    ctx.fillStyle = '#1a1a2e';
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // ── Dust particles ────────────────────────────────────────────────────────
+  for (const p of particles) {
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(255,245,220,${p.alpha})`;
+    ctx.fill();
+  }
+
+  // ── Title block (top section) ──────────────────────────────────────────────
+  ctx.textAlign = 'center';
+
+  // Shadow pass
+  ctx.fillStyle = 'rgba(0,0,0,0.55)';
+  ctx.font = 'bold 62px Courier New';
+  ctx.fillText('MEOW SURVIVORS', W / 2 + 3, 93);
+
+  // Title text — warm cream
+  ctx.fillStyle = '#f5e6c8';
+  ctx.fillText('MEOW SURVIVORS', W / 2, 90);
+
+  // Subtitle shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.5)';
+  ctx.font = '15px Courier New';
+  ctx.fillText('keep the apartment alive.  at 3am.', W / 2 + 2, 122);
+
+  // Subtitle text
+  ctx.fillStyle = 'rgba(255,240,210,0.85)';
+  ctx.fillText('keep the apartment alive.  at 3am.', W / 2, 120);
+
+  // ── Menu links (bottom) ───────────────────────────────────────────────────
+  const menuDefs = [
+    { label: 'PLAY',         action: startGame },
+    { label: 'INSTRUCTIONS', action: () => { state = 'instructions'; } },
+    { label: 'SETTINGS',     action: () => { state = 'settings'; }     },
+  ];
+  const linkFont    = 'bold 26px Courier New';
+  const lineHeight  = 62;
+  const menuStartY  = H - 400;
+
+  ctx.font      = linkFont;
+  ctx.textAlign = 'center';
+
+  menuDefs.forEach((def, i) => {
+    // Fade-in opacity: 0 → 1 starting at FADE_DELAYS[i], over FADE_DUR seconds
+    const elapsed = menuAge - FADE_DELAYS[i];
+    const opacity = elapsed <= 0 ? 0 : Math.min(elapsed / FADE_DUR, 1);
+    if (opacity === 0) return; // not yet visible, skip hit registration too
+
+    const ly  = menuStartY + i * lineHeight;
+    const tw  = ctx.measureText(def.label).width;
+    const hitX = W / 2 - tw / 2 - 12;
+    const hitW = tw + 24;
+    const hitH = 36;
+    const hitY = ly - 26;
+
+    const hovered = mouseX >= hitX && mouseX <= hitX + hitW &&
+                    mouseY >= hitY && mouseY <= hitY + hitH;
+
+    // Shadow
+    ctx.fillStyle = `rgba(0,0,0,${0.6 * opacity})`;
+    ctx.fillText(def.label, W / 2 + 2, ly + 2);
+
+    // Text — bright cream on hover, warm white normally
+    ctx.fillStyle = hovered
+      ? `rgba(255,255,255,${opacity})`
+      : `rgba(245,232,200,${0.90 * opacity})`;
+    ctx.fillText(def.label, W / 2, ly);
+
+    // Underline on hover
+    if (hovered) {
+      ctx.strokeStyle = `rgba(255,255,255,${0.7 * opacity})`;
+      ctx.lineWidth   = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(W / 2 - tw / 2, ly + 5);
+      ctx.lineTo(W / 2 + tw / 2, ly + 5);
+      ctx.stroke();
+    }
+
+    buttons.push({ x: hitX, y: hitY, w: hitW, h: hitH, action: def.action });
+  });
+
+  // Footer
+  ctx.fillStyle = 'rgba(255,240,200,0.25)';
+  ctx.font = '11px Courier New';
+  ctx.fillText('a game about cats. obviously.', W / 2, H - 10);
+}
+
+function bubbleRRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+function menuRoundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+// ─── Instructions overlay ────────────────────────────────────────────────────
+function drawInstructions() {
+  ctx.fillStyle = 'rgba(0,0,0,0.84)';
+  ctx.fillRect(0, 0, W, H);
+
+  const pw = 540, ph = 380, px = (W - pw) / 2, py = (H - ph) / 2;
+  ctx.fillStyle = '#111c2a';
+  ctx.fillRect(px, py, pw, ph);
+  ctx.strokeStyle = '#0f9b8e';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(px, py, pw, ph);
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#0f9b8e';
+  ctx.font = 'bold 20px Courier New';
+  ctx.fillText('HOW TO PLAY', W / 2, py + 38);
+
+  const rows = [
+    ['WASD / Arrows', 'Move around the apartment'],
+    ['Walk over item', 'Auto-pick it up  (1 at a time)'],
+    ['Walk to surface', 'Auto-return item to its home surface'],
+    ['Wrong surface', 'Nothing happens — find the right one'],
+    ['', ''],
+    ['Chaos bar', 'Rises as more items hit the floor'],
+    ['', '(items on floor ÷ total)  ×  100%'],
+    ['Game over', 'Chaos at 100% for 3 seconds'],
+    ['Win', 'Survive the full 5-minute night'],
+  ];
+
+  ctx.font      = '13px Courier New';
+  ctx.textAlign = 'left';
+  rows.forEach(([key, val], i) => {
+    const ry = py + 72 + i * 27;
+    if (key) {
+      ctx.fillStyle = '#f5a623';
+      ctx.fillText(key, px + 28, ry);
+    }
+    ctx.fillStyle = 'rgba(255,255,255,0.82)';
+    ctx.fillText(val, px + 200, ry);
+  });
+
+  const bw = 150, bh = 40, bx = W / 2 - 75, by = py + ph - 58;
+  drawButton(bx, by, bw, bh, '← BACK', '#2d3748');
+  buttons.push({ x: bx, y: by, w: bw, h: bh, action: () => { state = 'menu'; menuAge = 0; } });
+}
+
+// ─── Settings overlay ─────────────────────────────────────────────────────────
+function drawSettings() {
+  ctx.fillStyle = 'rgba(0,0,0,0.84)';
+  ctx.fillRect(0, 0, W, H);
+
+  const pw = 420, ph = 230, px = (W - pw) / 2, py = (H - ph) / 2;
+  ctx.fillStyle = '#111118';
+  ctx.fillRect(px, py, pw, ph);
+  ctx.strokeStyle = '#444';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(px, py, pw, ph);
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#777';
+  ctx.font = 'bold 20px Courier New';
+  ctx.fillText('SETTINGS', W / 2, py + 42);
+
+  ctx.fillStyle = 'rgba(255,255,255,0.3)';
+  ctx.font = '15px Courier New';
+  ctx.fillText('Coming soon...', W / 2, py + 105);
+  ctx.font = '12px Courier New';
+  ctx.fillStyle = 'rgba(255,255,255,0.2)';
+  ctx.fillText('(volume · difficulty · fullscreen)', W / 2, py + 132);
+
+  const bw = 150, bh = 40, bx = W / 2 - 75, by = py + ph - 58;
+  drawButton(bx, by, bw, bh, '← BACK', '#2d3748');
+  buttons.push({ x: bx, y: by, w: bw, h: bh, action: () => { state = 'menu'; menuAge = 0; } });
+}
+
+// ─── Shared button primitive ──────────────────────────────────────────────────
+function drawButton(x, y, w, h, label, bg) {
+  const r = 10;
+  // Shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.12)';
+  menuRoundRect(x + 2, y + 3, w, h, r);
+  ctx.fill();
+  // Body
+  ctx.fillStyle = bg;
+  menuRoundRect(x, y, w, h, r);
+  ctx.fill();
+  // Top sheen
+  ctx.fillStyle = 'rgba(255,255,255,0.18)';
+  menuRoundRect(x, y, w, h / 2, r);
+  ctx.fill();
+  // Border
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+  ctx.lineWidth = 1.5;
+  menuRoundRect(x, y, w, h, r);
+  ctx.stroke();
+  // Label — dark charcoal
+  ctx.fillStyle = '#3a2a1a';
+  ctx.font = 'bold 14px Courier New';
+  ctx.textAlign = 'center';
+  ctx.fillText(label, x + w / 2, y + h / 2 + 5);
+}
+
+// ─── Level-up screen ─────────────────────────────────────────────────────────
+function drawLevelUp() {
+  const fade = Math.min(levelupAge / 0.4, 1);
+
+  // Dark overlay
+  ctx.fillStyle = `rgba(10,8,20,${0.82 * fade})`;
+  ctx.fillRect(0, 0, W, H);
+
+  if (fade < 0.05) return;
+
+  const nextLevel = currentLevel + 1;
+  const cx = W / 2;
+
+  // Header
+  ctx.globalAlpha = fade;
+  ctx.textAlign   = 'center';
+
+  ctx.fillStyle = '#f5e6c8';
+  ctx.font      = 'bold 36px Courier New';
+  ctx.fillText(`LEVEL  ${currentLevel}  COMPLETE`, cx, 100);
+
+  ctx.fillStyle = 'rgba(255,220,150,0.7)';
+  ctx.font      = '14px Courier New';
+  ctx.fillText(`Level ${nextLevel} begins — ${nextLevel} cat${nextLevel > 1 ? 's' : ''} will be hunting you`, cx, 130);
+
+  ctx.fillStyle = 'rgba(255,240,200,0.85)';
+  ctx.font      = 'bold 16px Courier New';
+  ctx.fillText('Choose an upgrade:', cx, 168);
+
+  // Upgrade cards
+  const cardW = 190, cardH = 200, cardGap = 20;
+  const totalW = 3 * cardW + 2 * cardGap;
+  const startX = cx - totalW / 2;
+  const cardY  = 188;
+
+  pendingUpgrades.forEach((u, i) => {
+    const cardX  = startX + i * (cardW + cardGap);
+    const cardCX = cardX + cardW / 2;
+    const hovered = mouseX >= cardX && mouseX <= cardX + cardW &&
+                    mouseY >= cardY && mouseY <= cardY + cardH;
+
+    // Card shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    menuRoundRect(cardX + 4, cardY + 6, cardW, cardH, 12);
+    ctx.fill();
+
+    // Card body — slightly brighter on hover
+    ctx.fillStyle = hovered ? 'rgba(255,248,232,0.98)' : 'rgba(245,235,215,0.95)';
+    menuRoundRect(cardX, cardY, cardW, cardH, 12);
+    ctx.fill();
+
+    // Border — gold on hover, muted otherwise
+    ctx.strokeStyle = hovered ? 'rgba(220,170,60,0.9)' : 'rgba(180,150,100,0.4)';
+    ctx.lineWidth   = hovered ? 2.5 : 1.5;
+    menuRoundRect(cardX, cardY, cardW, cardH, 12);
+    ctx.stroke();
+
+    // Icon
+    ctx.font      = '40px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(u.icon, cardCX, cardY + 54);
+
+    // Name
+    ctx.fillStyle = '#3a2010';
+    ctx.font      = 'bold 14px Courier New';
+    ctx.fillText(u.name, cardCX, cardY + 82);
+
+    // Description (word-wrap at ~22 chars)
+    ctx.fillStyle = 'rgba(60,40,20,0.8)';
+    ctx.font      = '12px Courier New';
+    const words   = u.desc.split(' ');
+    let line      = '', ly = cardY + 104;
+    for (const w of words) {
+      const test = line ? line + ' ' + w : w;
+      if (ctx.measureText(test).width > cardW - 24) {
+        ctx.fillText(line, cardCX, ly); line = w; ly += 17;
+      } else { line = test; }
+    }
+    if (line) ctx.fillText(line, cardCX, ly);
+
+    // Detail (small muted)
+    ctx.fillStyle = 'rgba(80,60,30,0.55)';
+    ctx.font      = '10px Courier New';
+    ctx.fillText(u.detail, cardCX, cardY + cardH - 24);
+
+    // Click to select
+    buttons.push({
+      x: cardX, y: cardY, w: cardW, h: cardH,
+      action() {
+        u.apply();
+        currentLevel++;
+        state = 'playing';
+        startLevel(currentLevel);
+      }
+    });
+  });
+
+  ctx.globalAlpha = 1;
+}
+
+// ─── End screen ───────────────────────────────────────────────────────────────
+function drawEndScreen(title, subtitle, bg) {
+  ctx.fillStyle = 'rgba(0,0,0,0.76)';
+  ctx.fillRect(0, 0, W, H);
+
+  const cw = 500, ch = 210, cx = (W - cw) / 2, cy = (H - ch) / 2;
+  ctx.fillStyle = bg;
+  ctx.fillRect(cx, cy, cw, ch);
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(cx, cy, cw, ch);
+
+  ctx.fillStyle = '#fff';
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 26px Courier New';
+  ctx.fillText(title, W / 2, cy + 65);
+
+  ctx.font = '13px Courier New';
+  subtitle.split('\n').forEach((line, i) => ctx.fillText(line, W / 2, cy + 108 + i * 22));
+
+  // Menu button
+  const bw = 180, bh = 38, bx = (W - bw) / 2, by = cy + ch - 56;
+  drawButton(bx, by, bw, bh, '↩  MAIN MENU', '#1e3a5f');
+  buttons.push({ x: bx, y: by, w: bw, h: bh, action: () => { state = 'menu'; menuAge = 0; } });
+}
+
+// ─── Game loop ────────────────────────────────────────────────────────────────
+let lastTime = null;
+function loop(ts) {
+  if (lastTime === null) lastTime = ts;
+  const dt = Math.min((ts - lastTime) / 1000, 0.1);
+  lastTime = ts;
+
+  if (state === 'playing') update(dt);
+  if (state === 'levelup') levelupAge += dt;
+  if (state === 'menu' || state === 'instructions' || state === 'settings') {
+    updateParticles(dt);
+    menuAge += dt;
+  }
+  draw(ts);
+  requestAnimationFrame(loop);
+}
+
+makeItems();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
